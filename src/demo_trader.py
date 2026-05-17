@@ -1,11 +1,21 @@
 """
 demo_trader.py — Simulate the AI Trader WITHOUT a real Zerodha account
 =======================================================================
-Uses mock historical price data so anyone can run this and see how
-Claude makes BUY / SELL / HOLD decisions based on RSI + Moving Averages.
+Uses mock historical price data. YOU choose which AI makes the decisions:
+  - Claude  (Anthropic) — ANTHROPIC_API_KEY
+  - GPT-4   (OpenAI)    — OPENAI_API_KEY
+  - Gemini  (Google)    — GEMINI_API_KEY  ← FREE at aistudio.google.com
 
-Run: python src/demo_trader.py
-Run N days: python src/demo_trader.py --days 30
+Run interactively (asks you to pick AI):
+    python src/demo_trader.py
+
+Run with specific AI:
+    python src/demo_trader.py --days 30 --ai gemini
+    python src/demo_trader.py --days 30 --ai claude
+    python src/demo_trader.py --days 30 --ai gpt
+
+Compare all 3 AIs on the same data:
+    python src/demo_trader.py --days 5 --compare
 """
 
 import os
@@ -15,9 +25,12 @@ import datetime
 import csv
 import random
 import math
-from anthropic import Anthropic
 
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "your_claude_key_here")
+# API keys — set these as environment variables
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")  # console.anthropic.com
+OPENAI_API_KEY    = os.getenv("OPENAI_API_KEY",    "")  # platform.openai.com
+GEMINI_API_KEY    = os.getenv("GEMINI_API_KEY",    "")  # aistudio.google.com (FREE)
+
 STARTING_CAPITAL  = 100_000
 SHARES_PER_TRADE  = 1
 LOG_FILE          = os.path.join(os.path.dirname(__file__), "..", "logs", "demo_trade_log.csv")
@@ -99,13 +112,12 @@ def mock_compute_indicators(prices: list, volumes: list) -> dict:
     }
 
 
-# ── CLAUDE DECISION ───────────────────────────────────────────────────────
+# ── AI DECISION ENGINE ───────────────────────────────────────────────────
 
-def ask_claude(symbol, indicators, holdings, cash):
-    client = Anthropic(api_key=ANTHROPIC_API_KEY)
+def build_prompt(symbol, indicators, holdings, cash):
+    """Same prompt sent to whichever AI the user picks."""
     shares_held = holdings.get(symbol, 0)
-
-    prompt = f"""
+    return f"""
 You are a disciplined paper trading bot. Decide based purely on these technical signals.
 
 Stock: {symbol}
@@ -126,24 +138,63 @@ Only BUY if cash >= price × {SHARES_PER_TRADE}
 Only SELL if shares_held > 0
 
 Respond ONLY with this JSON (no markdown, no extra text):
-{{
+{{{{
   "action": "BUY" or "SELL" or "HOLD",
   "shares": {SHARES_PER_TRADE} if trading else 0,
   "reasoning": "2-3 sentences citing specific indicator values",
   "confidence": "HIGH" or "MEDIUM" or "LOW",
   "key_signal": "most important indicator"
-}}
+}}}}
 """
-    resp = client.messages.create(
-        model="claude-sonnet-4-5",
-        max_tokens=300,
+
+
+def ask_claude(prompt):
+    """Use Claude (Anthropic) to decide."""
+    from anthropic import Anthropic
+    resp = Anthropic(api_key=ANTHROPIC_API_KEY).messages.create(
+        model="claude-sonnet-4-5", max_tokens=300,
         messages=[{"role": "user", "content": prompt}]
     )
+    return json.loads(resp.content[0].text.strip())
+
+
+def ask_gpt(prompt):
+    """Use GPT-4 (OpenAI / Copilot) to decide."""
+    from openai import OpenAI
+    resp = OpenAI(api_key=OPENAI_API_KEY).chat.completions.create(
+        model="gpt-4o", max_tokens=300,
+        messages=[{"role": "user", "content": prompt}]
+    )
+    raw = resp.choices[0].message.content.strip().replace("```json","").replace("```","")
+    return json.loads(raw)
+
+
+def ask_gemini(prompt):
+    """Use Gemini (Google) to decide. Auto-picks best available model."""
+    import google.generativeai as genai
+    genai.configure(api_key=GEMINI_API_KEY)
+    for model_name in ["gemini-2.0-flash","gemini-1.5-flash","gemini-1.5-pro","gemini-pro"]:
+        try:
+            r   = genai.GenerativeModel(model_name).generate_content(prompt)
+            raw = r.text.strip().replace("```json","").replace("```","")
+            return json.loads(raw)
+        except Exception as e:
+            if "API_KEY_INVALID" in str(e) or "API key not valid" in str(e):
+                raise Exception(f"Gemini key invalid. Get one free at aistudio.google.com")
+            continue
+    raise Exception("All Gemini models failed.")
+
+
+def get_decision(ai: str, prompt: str) -> dict:
+    """Route to the correct AI. Falls back to HOLD on any error."""
     try:
-        return json.loads(resp.content[0].text.strip())
-    except Exception:
-        return {"action": "HOLD", "shares": 0,
-                "reasoning": "Parse error", "confidence": "LOW", "key_signal": "N/A"}
+        if ai == "claude":  return ask_claude(prompt)
+        if ai == "gpt":     return ask_gpt(prompt)
+        if ai == "gemini":  return ask_gemini(prompt)
+    except Exception as e:
+        print(f"  ❌ {ai} error: {e}")
+    return {"action":"HOLD","shares":0,"reasoning":"AI error — defaulting to HOLD",
+            "confidence":"LOW","key_signal":"N/A"}
 
 
 # ── PAPER TRADE EXECUTION ─────────────────────────────────────────────────
@@ -197,24 +248,67 @@ WATCHLIST = ["RELIANCE", "TCS", "INFY", "HDFCBANK", "WIPRO"]
 
 def main():
     parser = argparse.ArgumentParser(description="AI Trader Demo")
-    parser.add_argument("--days", type=int, default=5,
+    parser.add_argument("--days",    type=int, default=5,
                         help="Number of trading days to simulate (default: 5)")
+    parser.add_argument("--ai",      default=None, choices=["claude","gpt","gemini"],
+                        help="Which AI to use: claude, gpt, gemini")
+    parser.add_argument("--compare", action="store_true",
+                        help="Run all 3 AIs and compare their decisions")
     args = parser.parse_args()
 
     print(f"\n🤖 Zerodha AI Trader — Demo Mode ({args.days} days)")
     print(f"💰 Starting capital: ₹{STARTING_CAPITAL:,.0f}")
     print("=" * 60)
 
+    # ── Ask user to pick AI if not passed as argument ──
+    if not args.ai and not args.compare:
+        print("\n🤖 Which AI should make the trading decisions?")
+        print("  1. Claude  (Anthropic) — free credits at console.anthropic.com")
+        print("  2. GPT-4   (OpenAI)    — paid, platform.openai.com")
+        print("  3. Gemini  (Google)    — FREE at aistudio.google.com ← recommended")
+        print("  4. Compare all three   — shows all 3 decisions side by side")
+        choice = input("\nEnter 1 / 2 / 3 / 4: ").strip()
+        ai_map = {"1":"claude", "2":"gpt", "3":"gemini"}
+        if choice == "4":
+            args.compare = True
+        else:
+            args.ai = ai_map.get(choice, "gemini")
+
+    # ── Ask for API key right here — no environment variables needed ──
+    global ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY
+
+    if not args.compare:
+        if args.ai == "gemini" and not GEMINI_API_KEY:
+            print("\n🔑 Paste your Gemini API key (free from aistudio.google.com):")
+            GEMINI_API_KEY = input("   Key: ").strip()
+        elif args.ai == "claude" and not ANTHROPIC_API_KEY:
+            print("\n🔑 Paste your Claude API key (console.anthropic.com):")
+            ANTHROPIC_API_KEY = input("   Key: ").strip()
+        elif args.ai == "gpt" and not OPENAI_API_KEY:
+            print("\n🔑 Paste your OpenAI API key (platform.openai.com):")
+            OPENAI_API_KEY = input("   Key: ").strip()
+    else:
+        if not GEMINI_API_KEY:
+            print("\n🔑 Gemini key (press Enter to skip):")
+            k = input("   Key: ").strip()
+            if k: GEMINI_API_KEY = k
+        if not ANTHROPIC_API_KEY:
+            print("🔑 Claude key (press Enter to skip):")
+            k = input("   Key: ").strip()
+            if k: ANTHROPIC_API_KEY = k
+        if not OPENAI_API_KEY:
+            print("🔑 OpenAI key (press Enter to skip):")
+            k = input("   Key: ").strip()
+            if k: OPENAI_API_KEY = k
+
+    print(f"\n✅ Using: {args.ai.upper() if args.ai else 'Compare mode'}\n")
+
     holdings  = {}
     cash      = float(STARTING_CAPITAL)
-
-    # Pre-generate price histories for all stocks
-    all_prices  = {s: generate_mock_prices(s, days=35 + args.days) for s in WATCHLIST}
+    all_prices = {s: generate_mock_prices(s, days=35 + args.days) for s in WATCHLIST}
 
     for day in range(args.days):
-        # Simulate a trading date (skip weekends for realism)
         sim_date = (datetime.date.today() - datetime.timedelta(days=args.days - day)).isoformat()
-
         print(f"\n📅 Day {day+1}: {sim_date}")
         print("-" * 60)
 
@@ -222,9 +316,8 @@ def main():
 
         for symbol in WATCHLIST:
             prices, volumes = all_prices[symbol]
-            # Use a rolling 35-day window
-            window_prices  = prices[day: day + 35]
-            window_volumes = volumes[day: day + 35]
+            window_prices   = prices[day: day + 35]
+            window_volumes  = volumes[day: day + 35]
 
             indicators = mock_compute_indicators(window_prices, window_volumes)
             day_prices[symbol] = indicators["current_price"]
@@ -233,10 +326,30 @@ def main():
                   f"RSI {indicators['rsi']} ({indicators['rsi_signal']}) | "
                   f"MA {indicators['ma_signal']} | Vol {indicators['volume_signal']}")
 
-            decision = ask_claude(symbol, indicators, holdings, cash)
-            print(f"  🤖 Claude: {decision['action']} — {decision['reasoning'][:70]}...")
+            prompt = build_prompt(symbol, indicators, holdings, cash)
+
+            if args.compare:
+                # ── Show all 3 AIs deciding on the same stock ──
+                print("  🔬 Comparing all 3 AIs:")
+                results = {}
+                for ai in ["claude", "gpt", "gemini"]:
+                    d = get_decision(ai, prompt)
+                    results[ai] = d
+                    print(f"    {ai.upper():<8}: {d['action']:<6} | {d.get('confidence'):<6} | {d.get('key_signal','')[:35]}")
+
+                # Majority vote decides the actual trade
+                actions  = [d["action"] for d in results.values()]
+                majority = max(set(actions), key=actions.count)
+                print(f"    🗳️  Majority vote → {majority}")
+                decision = next(d for d in results.values() if d["action"] == majority)
+                ai_label = "majority"
+            else:
+                decision = get_decision(args.ai, prompt)
+                ai_label = args.ai
+                print(f"  🤖 {ai_label.upper()}: {decision['action']} — {decision.get('reasoning','')[:70]}...")
 
             holdings, cash, record = execute(symbol, decision, indicators, holdings, cash, sim_date)
+            record["ai"] = ai_label
             log_trade(record)
 
         # End of day summary
@@ -246,7 +359,7 @@ def main():
         print(f"\n  💼 End of day: Cash ₹{cash:,.0f} | Stocks ₹{stock_value:,.0f} | "
               f"Total ₹{total:,.0f} | P&L {pnl:+,.0f} ({pnl/STARTING_CAPITAL*100:+.2f}%)")
 
-    # Final summary
+    # ── Final summary ──
     print("\n" + "="*60)
     print("🏁 FINAL PORTFOLIO")
     print("="*60)

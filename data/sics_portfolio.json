@@ -2,8 +2,9 @@
   "holdings": {
     "POWERGRID": 1,
     "ADANIPORTS": 1,
-    "EICHERMOT": 2
+    "EICHERMOT": 2,
+    "AXISBANK": 77
   },
-  "cash": 78950.21000000002,
-  "last_run": "2026-05-16"
+  "cash": 648.910000000018,
+  "last_run": "2026-05-17"
 }

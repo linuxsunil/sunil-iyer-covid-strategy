@@ -421,14 +421,44 @@ def main():
     # ── Choose AI ──
     if not args.ai and not args.compare:
         print("\n🤖 Which AI should decide?")
-        print("  1. Claude  (Anthropic) — ANTHROPIC_API_KEY")
-        print("  2. GPT-4   (OpenAI)    — OPENAI_API_KEY")
-        print("  3. Gemini  (Google)    — GEMINI_API_KEY  ← FREE")
+        print("  1. Claude  (Anthropic) — free credits at console.anthropic.com")
+        print("  2. GPT-4   (OpenAI)    — paid, platform.openai.com")
+        print("  3. Gemini  (Google)    — FREE at aistudio.google.com ← recommended")
         print("  4. Compare all three")
         choice = input("\nEnter 1 / 2 / 3 / 4: ").strip()
         ai_map = {"1":"claude","2":"gpt","3":"gemini"}
         if choice == "4": args.compare = True
-        else: args.ai = ai_map.get(choice, "claude")
+        else: args.ai = ai_map.get(choice, "gemini")
+
+    # ── Ask for API key directly if not already set ──
+    global ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY
+
+    if not args.compare:
+        if args.ai == "gemini" and not GEMINI_API_KEY:
+            print("\n🔑 Paste your Gemini API key (free from aistudio.google.com):")
+            GEMINI_API_KEY = input("   Key: ").strip()
+        elif args.ai == "claude" and not ANTHROPIC_API_KEY:
+            print("\n🔑 Paste your Claude API key (console.anthropic.com):")
+            ANTHROPIC_API_KEY = input("   Key: ").strip()
+        elif args.ai == "gpt" and not OPENAI_API_KEY:
+            print("\n🔑 Paste your OpenAI API key (platform.openai.com):")
+            OPENAI_API_KEY = input("   Key: ").strip()
+    else:
+        # Compare mode — collect all keys that are missing
+        if not GEMINI_API_KEY:
+            print("\n🔑 Gemini API key (free from aistudio.google.com) — press Enter to skip:")
+            k = input("   Key: ").strip()
+            if k: GEMINI_API_KEY = k
+        if not ANTHROPIC_API_KEY:
+            print("🔑 Claude API key (console.anthropic.com) — press Enter to skip:")
+            k = input("   Key: ").strip()
+            if k: ANTHROPIC_API_KEY = k
+        if not OPENAI_API_KEY:
+            print("🔑 OpenAI API key (platform.openai.com) — press Enter to skip:")
+            k = input("   Key: ").strip()
+            if k: OPENAI_API_KEY = k
+
+    print(f"\n✅ Ready!\n")
 
     # ── Portfolio state ──
     state_file = os.path.join(os.path.dirname(__file__), "..", "data", "sics_portfolio.json")
