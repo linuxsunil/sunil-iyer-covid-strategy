@@ -1,64 +1,77 @@
-# 🤖 zerodha-ai-trader
+# 📈 Sunil Iyer Covid Strategy
 
-**I gave Claude ₹1,00,000 and let it trade Zerodha for 30 days. Here's what happened.**
+**My personal TradingView strategy — now powered by AI. Claude, GPT-4, and Gemini decide BUY/SELL/HOLD on all 50 Nifty stocks.**
 
-A paper trading simulator where Claude AI makes BUY / SELL / HOLD decisions using real technical indicators — RSI and Moving Averages — on Zerodha data. Zero real money involved.
-
----
-
-## How it works
-
-```
-Real Zerodha prices  →  RSI + MA calculation  →  Claude decides  →  Simulated trade logged
-```
-
-1. Fetches 30 days of price history per stock from Kite Connect
-2. Computes **RSI (14-day)** and **10/20-day Moving Averages**
-3. Passes clean indicator data to **Claude AI** with a strict ruleset
-4. Claude returns `BUY`, `SELL`, or `HOLD` with reasoning
-5. Trade is **logged to CSV** — nothing executed on Zerodha
+> Built by [Sunil Kumar Iyer](https://github.com/linuxsunil) • Paper trading only • No real money involved
 
 ---
 
-## Decision Rules Claude Follows
+## The Strategy
 
-| Condition | Action |
-|-----------|--------|
-| RSI < 30 (oversold) + MA Bullish | **BUY** |
-| RSI > 70 (overbought) + MA Bearish | **SELL** |
-| MA Bullish + High Volume | **BUY** (moderate) |
-| MA Bearish (holding shares) | **SELL** |
-| Everything else | **HOLD** |
+Originally written as a TradingView Pine Script during COVID, this strategy uses three layers of RSI to filter noise and find high-probability entries:
 
-Claude also gives a natural-language `reasoning` for every decision — great for your LinkedIn posts.
+```
+RSI(9)         → base momentum indicator
+WMA(21) of RSI → "Strength" line  (slow, red  in TradingView)
+EMA(3)  of RSI → "Price"    line  (fast, green in TradingView)
+50 line        → the key level — above is bullish, below is bearish
+```
+
+**BUY**  when EMA(3) crosses **above** WMA(21) AND RSI > 50
+**SELL** when EMA(3) crosses **below** WMA(21) AND RSI < 50
+**HOLD** everything else
+
+---
+
+## What this repo does
+
+Runs the Sunil Iyer Covid Strategy on all **50 Nifty stocks** and lets an AI make the trading decision:
+
+```
+Price history → RSI(9) + WMA(21) + EMA(3) → Signal detected → AI decides → Trade logged
+```
+
+You pick the AI:
+- 🤖 **Claude**  (Anthropic) — `ANTHROPIC_API_KEY`
+- 🤖 **GPT-4**   (OpenAI)    — `OPENAI_API_KEY`
+- 🤖 **Gemini**  (Google)    — `GEMINI_API_KEY` ← **FREE** at aistudio.google.com
+- 🔬 **Compare** — all 3 AIs look at the same chart and vote
 
 ---
 
 ## 🚀 Quick Start
 
-### 1. Try demo mode (no Zerodha needed!)
+### 1. Clone
 ```bash
-git clone https://github.com/your-username/zerodha-ai-trader
-cd zerodha-ai-trader
-pip install -r requirements.txt
-
-export ANTHROPIC_API_KEY="your_claude_key"
-
-# Simulate 5 trading days
-python src/demo_trader.py
-
-# Simulate 30 days
-python src/demo_trader.py --days 30
+git clone https://github.com/linuxsunil/sunil-iyer-covid-strategy
+cd sunil-iyer-covid-strategy
 ```
 
-### 2. Use real Zerodha data
+### 2. Install
 ```bash
-export KITE_API_KEY="your_kite_key"
-export KITE_ACCESS_TOKEN="your_access_token"
-export ANTHROPIC_API_KEY="your_claude_key"
+pip install -r requirements.txt
+```
 
-# Run one trading session
-python src/trader.py
+### 3. Set your API key (Gemini is free!)
+```bash
+# Windows
+$env:GEMINI_API_KEY="AIza...your_key"
+
+# Mac/Linux
+export GEMINI_API_KEY="AIza...your_key"
+```
+Get a free Gemini key at **aistudio.google.com** → Get API Key
+
+### 4. Run
+```bash
+# Demo mode — no Zerodha account needed
+python src/sunil_iyer_covid.py --demo --ai gemini
+
+# Compare all 3 AIs on the same data
+python src/sunil_iyer_covid.py --demo --compare
+
+# Real Zerodha data
+python src/sunil_iyer_covid.py --ai claude
 ```
 
 ---
@@ -66,18 +79,45 @@ python src/trader.py
 ## 📊 Sample Output
 
 ```
-📅 Day 1: 2026-04-16
-──────────────────────────────────────────────────────────
-  📈 RELIANCE: ₹2,643 | RSI 28.4 (OVERSOLD) | MA BULLISH | Vol HIGH
-  🤖 Claude: BUY — RSI at 28.4 is clearly oversold territory,
-     and the 10-day MA above 20-day confirms bullish trend...
-    ✅ BUY 1×RELIANCE @ ₹2,643 = ₹2,643.00
+📊 RELIANCE
+────────────────────────────────────────
+  Price:  ₹2,643.00
+  RSI(9): 28.4  (ABOVE 50 ✅)
+  EMA(3) of RSI: 31.2  |  WMA(21) of RSI: 29.8
+  Crossover: EMA is ABOVE WMA ✅
+  🎯 HM Signal: STRONG_BUY
 
-  📈 TCS: ₹3,812 | RSI 54.1 (NEUTRAL) | MA BULLISH | Vol NORMAL
-  🤖 Claude: HOLD — RSI is neutral with no strong signal...
-    ⏸️  HOLD TCS
+  🤖 GEMINI: BUY | HIGH | EMA crossed above WMA with RSI in bullish zone
+    ✅ BUY 1×RELIANCE @ ₹2,643.00
 
-  💼 End of day: Cash ₹97,357 | Stocks ₹2,643 | Total ₹1,00,000 | P&L +₹0
+════════════════════════════════════════
+💼 PORTFOLIO SUMMARY
+════════════════════════════════════════
+  TCS:        1 share  @ ₹3,955 = ₹3,955
+  RELIANCE:   3 shares @ ₹2,643 = ₹7,929
+  KOTAKBANK: 80 shares @ ₹1,136 = ₹90,880
+
+  Cash:        ₹  1,948.80
+  Stock value: ₹ 97,878.97
+  TOTAL:       ₹ 99,827.77
+  P&L:         ₹   -172.23 (-0.17%)
+
+✅ Run complete — 50 stocks scanned, 5 positions held
+```
+
+---
+
+## 🔬 Compare Mode — 3 AIs, 1 Chart
+
+```bash
+python src/sunil_iyer_covid.py --demo --compare
+```
+
+```
+  CLAUDE  : BUY   | HIGH   | EMA(3) crossed above WMA(21)...
+  GPT     : BUY   | MEDIUM | RSI above 50 confirms bullish...
+  GEMINI  : HOLD  | LOW    | Waiting for stronger confirmation...
+  🗳️  Majority vote → BUY
 ```
 
 ---
@@ -85,72 +125,41 @@ python src/trader.py
 ## 📁 Project Structure
 
 ```
-zerodha-ai-trader/
+sunil-iyer-covid-strategy/
 ├── src/
-│   ├── trader.py          # Real Zerodha data (requires Kite credentials)
-│   └── demo_trader.py     # Mock data (no credentials needed)
-├── logs/
-│   └── trade_log.csv      # Every decision logged here
+│   ├── sunil_iyer_covid.py   # Main strategy — 50 Nifty stocks, multi-AI
+│   ├── tv_trader.py          # Paste values directly from TradingView
+│   ├── demo_trader.py        # Basic RSI+MA demo trader
+│   └── trader.py             # Real Zerodha live data
 ├── data/
-│   └── portfolio_state.json  # Persists holdings between runs
+│   └── my_chart.json         # TradingView indicator template
+├── logs/                     # All trade decisions logged here as CSV
 ├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## 📝 What Gets Logged (trade_log.csv)
+## 🔑 Getting API Keys
 
-| date | symbol | action | shares | price | value | cash_after | confidence | key_signal | reasoning |
-|------|--------|--------|--------|-------|-------|------------|------------|------------|-----------|
-| 2026-04-16 | RELIANCE | BUY | 1 | 2643 | 2643 | 97357 | HIGH | RSI oversold | RSI at 28.4 confirms oversold... |
-
-Perfect for analysis, charts, and LinkedIn posts.
-
----
-
-## ⏰ Automate (Run Every Market Day)
-
-```bash
-# Add to crontab — runs at 9:20 AM Mon-Fri
-20 9 * * 1-5 KITE_API_KEY=xxx KITE_ACCESS_TOKEN=xxx ANTHROPIC_API_KEY=xxx python /path/to/src/trader.py
-```
-
----
-
-## 🔑 Getting Credentials
-
-**Zerodha Kite Connect:**
-1. Sign up at [developers.kite.trade](https://developers.kite.trade)
-2. Create an app → get API Key + Secret
-3. Generate a daily access token
-
-**Claude API:**
-1. Sign up at [console.anthropic.com](https://console.anthropic.com)
-2. Create an API key
-
----
-
-## 💡 Extend It
-
-Ideas for contributors:
-- Add more indicators: MACD, Bollinger Bands, EMA
-- Add a `--report` flag that generates a weekly P&L summary
-- Add Telegram/email notifications for each trade
-- Add a performance chart using matplotlib
+| AI | Where | Cost |
+|----|-------|------|
+| Gemini | aistudio.google.com | **FREE** |
+| Claude | console.anthropic.com | Free credits on signup |
+| GPT-4 | platform.openai.com | Paid |
 
 ---
 
 ## ⚠️ Disclaimer
 
-This is a **research and educational project**. It does **not** execute real trades. Claude is making simulated decisions — this is not financial advice. Past paper-trading performance means nothing about real returns. Always consult a SEBI-registered advisor before investing.
+This is a **personal research project** for educational purposes only. This is **not financial advice**. The Sunil Iyer Covid Strategy is shared as-is for learning. Always consult a SEBI-registered advisor before investing real money.
 
 ---
 
 ## 📜 License
 
-MIT — free to use, fork, and learn from.
+MIT — free to use, fork, and build on.
 
 ---
 
-*Built with [Kite Connect](https://kite.trade/docs/connect/v3/), [Claude AI](https://anthropic.com), and pandas*
+*Strategy by Sunil Kumar Iyer • Built with [Kite Connect](https://kite.trade), [Claude AI](https://anthropic.com), and Python*
