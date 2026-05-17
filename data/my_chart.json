@@ -1,0 +1,44 @@
+{
+  "_instructions": "Fill in these values from your TradingView chart, then run: python src/tv_trader.py --file data/my_chart.json --ai claude",
+
+  "symbol": "RELIANCE",
+  "timeframe": "1D",
+
+  "price": {
+    "current": 2650.00,
+    "prev_close": 2600.00
+  },
+
+  "rsi": {
+    "value": 28.5
+  },
+
+  "moving_averages": {
+    "ma_10": 2580.00,
+    "ma_20": 2540.00,
+    "ma_50": 2490.00,
+    "ma_200": 2350.00
+  },
+
+  "macd": {
+    "line": 12.5,
+    "signal": 8.3,
+    "histogram": 4.2
+  },
+
+  "bollinger_bands": {
+    "upper": 2800.00,
+    "middle": 2600.00,
+    "lower": 2400.00
+  },
+
+  "volume": {
+    "current": 1500000,
+    "avg_20d": 1200000
+  },
+
+  "stochastic_rsi": {
+    "k": 18.5,
+    "d": 22.1
+  }
+}

@@ -1,0 +1,21 @@
+# Environment
+.env
+*.env
+
+# Audio output
+audio_output/
+
+# Logs and state
+logs/
+data/portfolio_state.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/

@@ -1,0 +1,8 @@
+# Core
+kiteconnect>=5.0.1
+pandas>=2.0.0
+
+# AI Providers — install the ones you need
+anthropic>=0.25.0          # Claude  — get key at console.anthropic.com
+openai>=1.0.0              # GPT-4   — get key at platform.openai.com  (also works for Copilot)
+google-generativeai>=0.5.0 # Gemini  — get key at aistudio.google.com  (FREE)
